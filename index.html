@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hem</title>
+<style>
+:root{--bg:#f2f3f7;--card:#fff;--text:#16171a;--muted:#757985;--line:#e4e6ec;--accent:#3d7bfd;--on:#fff4d6;--onl:#f0b429;--radius:20px}
+@media(prefers-color-scheme:dark){:root{--bg:#0e0f12;--card:#1a1c21;--text:#f1f2f5;--muted:#8d92a0;--line:#2a2d35;--on:#2c2616;--onl:#f0b429}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:14px 20px;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+header h1{font-size:20px;margin:0}header .sub{color:var(--muted);font-size:13px}
+header .sp{flex:1}
+.ib{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:12px;padding:8px 12px;font-size:14px;cursor:pointer}
+.ib:hover{border-color:var(--accent)}
+main{max-width:1100px;margin:0 auto;padding:16px 20px 60px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.tab{flex:none;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:7px 16px;cursor:pointer;font-size:14px}
+.tab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:26px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;display:flex;flex-direction:column;gap:6px;transition:.2s}
+.tile[data-sw]{cursor:pointer}.tile[data-sw]:hover{transform:translateY(-2px)}
+.tile.on{background:var(--on);border-color:var(--onl)}
+.top{display:flex;justify-content:space-between;align-items:flex-start}
+.ic{font-size:26px}
+.nm{font-weight:600}.st{color:var(--muted);font-size:13px}
+.sw{width:44px;height:26px;border-radius:99px;background:var(--line);position:relative;transition:.2s;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px #0004}
+.on .sw{background:var(--onl)}.on .sw::after{left:21px}
+input[type=range]{width:100%;accent-color:var(--onl);margin:6px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.chip{background:var(--bg);border-radius:99px;padding:3px 9px;font-size:12px;color:var(--muted)}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:7px 14px;cursor:pointer;font-size:14px}
+.scn{display:flex;flex-wrap:wrap;gap:8px}.scn .btn{background:var(--card);color:var(--text);border:1px solid var(--line)}
+.sk{height:104px;border-radius:var(--radius);background:linear-gradient(90deg,var(--card),var(--line),var(--card));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+#login{display:none;min-height:70vh;align-items:center;justify-content:center;text-align:center}
+#login .box{background:var(--card);border:1px solid var(--line);border-radius:28px;padding:40px;max-width:360px}
+#login h2{font-size:22px;text-transform:none;letter-spacing:0;color:var(--text);margin:0 0 8px}
+#login p{color:var(--muted);margin:0 0 20px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:12px;opacity:0;transition:.3s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Hem</h1><div class="sub" id="sum"></div></div>
+  <div class="sp"></div>
+  <button class="ib" id="rf" title="Uppdatera">↻</button>
+  <button class="ib" id="lo">Logga ut</button>
+</header>
+<main>
+  <div id="login"><div class="box"><h2>Anslut till SmartThings</h2><p>Logga in med ditt Samsung-konto för att se och styra dina enheter.</p><a class="btn" href="/login" style="text-decoration:none;display:inline-block">Logga in</a></div></div>
+  <div id="app">
+    <div class="tabs" id="tabs"></div>
+    <div id="list"><div class="grid"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></div>
+    <h2>Scener</h2><div class="scn" id="scn"></div>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const S={devs:[],rooms:null,room:'Alla'};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2500)};
+const showLogin=()=>{$('#login').style.display='flex';$('#app').style.display='none';$('#lo').style.display='none'};
+async function api(u,o={}){
+  const r=await fetch(u,{...o,headers:{'X-Requested-With':'st','Content-Type':'application/json'}});
+  if(r.status===401){showLogin();throw new Error('login')}
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+}
+const val=(m,c,a)=>m[c]&&m[c][a]?m[c][a].value:undefined;
+
+async function load(){
+  try{
+    if(!S.rooms){
+      S.rooms={};
+      const locs=(await api('/api/locations')).items;
+      await Promise.all(locs.map(async l=>{(await api('/api/locations/'+l.locationId+'/rooms')).items.forEach(r=>S.rooms[r.roomId]=r.name)}));
+    }
+    const {items}=await api('/api/devices');
+    S.devs=await Promise.all(items.map(async d=>{
+      let m={};
+      try{m=(await api('/api/devices/'+d.deviceId+'/status')).components.main||{}}catch(e){if(e.message==='login')throw e}
+      return{id:d.deviceId,name:d.label||d.name,room:S.rooms[d.roomId]||'Övrigt',m};
+    }));
+    $('#login').style.display='none';$('#app').style.display='block';$('#lo').style.display='';
+    render();
+  }catch(e){if(e.message!=='login')toast('Kunde inte hämta enheter')}
+}
+
+function icon(d){
+  const m=d.m;
+  if(m.lock)return'🔒';
+  if(m.switchLevel)return'💡';
+  if(m.contactSensor)return'🚪';
+  if(m.motionSensor)return'🏃';
+  if(m.temperatureMeasurement)return'🌡️';
+  if(m.switch)return'🔌';
+  return'📟';
+}
+
+function tile(d){
+  const m=d.m,sw=val(m,'switch','switch'),lv=val(m,'switchLevel','level'),lk=val(m,'lock','lock');
+  const chips=[];
+  const t=val(m,'temperatureMeasurement','temperature'),h=val(m,'relativeHumidityMeasurement','humidity');
+  const bat=val(m,'battery','battery'),mo=val(m,'motionSensor','motion'),co=val(m,'contactSensor','contact'),pw=val(m,'powerMeter','power');
+  if(t!==undefined)chips.push(t+'°');
+  if(h!==undefined)chips.push(h+'% fukt');
+  if(mo)chips.push(mo==='active'?'Rörelse':'Stilla');
+  if(co)chips.push(co==='open'?'Öppen':'Stängd');
+  if(pw!==undefined)chips.push(pw+' W');
+  if(bat!==undefined)chips.push('🔋'+bat+'%');
+  const on=sw==='on';
+  const status=sw?(on?(lv!==undefined?'På · '+lv+'%':'På'):'Av'):lk?(lk==='locked'?'Låst':'Olåst'):'';
+  return`<div class="tile${on?' on':''}" ${sw?'data-sw="'+d.id+'" data-on="'+on+'"':''}>
+    <div class="top"><span class="ic">${icon(d)}</span>${sw?'<span class="sw"></span>':''}</div>
+    <div class="nm">${esc(d.name)}</div>
+    ${status?`<div class="st">${status}</div>`:''}
+    ${lv!==undefined?`<input type="range" min="1" max="100" value="${lv}" data-lv="${d.id}">`:''}
+    ${lk?`<div><button class="btn" data-lk="${d.id}" data-cmd="${lk==='locked'?'unlock':'lock'}">${lk==='locked'?'Lås upp':'Lås'}</button></div>`:''}
+    ${chips.length?`<div class="chips">${chips.map(c=>`<span class="chip">${esc(c)}</span>`).join('')}</div>`:''}
+  </div>`;
+}
+
+function render(){
+  const rooms=['Alla',...new Set(S.devs.map(d=>d.room))];
+  if(!rooms.includes(S.room))S.room='Alla';
+  $('#tabs').innerHTML=rooms.map(r=>`<button class="tab${r===S.room?' on':''}" data-room="${esc(r)}">${esc(r)}</button>`).join('');
+  const shown=S.devs.filter(d=>S.room==='Alla'||d.room===S.room);
+  const groups={};shown.forEach(d=>(groups[d.room]=groups[d.room]||[]).push(d));
+  $('#list').innerHTML=Object.entries(groups).map(([r,ds])=>`${S.room==='Alla'?'<h2>'+esc(r)+'</h2>':''}<div class="grid">${ds.map(tile).join('')}</div>`).join('')||'<p class="st">Inga enheter.</p>';
+  const sw=S.devs.filter(d=>val(d.m,'switch','switch')!==undefined);
+  $('#sum').textContent=sw.filter(d=>val(d.m,'switch','switch')==='on').length+' av '+sw.length+' är på';
+}
+
+async function cmd(id,cap,command,args=[]){
+  try{
+    await api('/api/devices/'+id+'/commands',{method:'POST',body:JSON.stringify({commands:[{component:'main',capability:cap,command,arguments:args}]})});
+    setTimeout(load,700);
+  }catch(e){toast('Kommandot misslyckades');load()}
+}
+
+document.addEventListener('click',e=>{
+  const tab=e.target.closest('[data-room]');if(tab){S.room=tab.dataset.room;return render()}
+  const lk=e.target.closest('[data-lk]');if(lk){e.stopPropagation();return cmd(lk.dataset.lk,'lock',lk.dataset.cmd)}
+  if(e.target.matches('input[type=range]'))return;
+  const t=e.target.closest('[data-sw]');
+  if(t){
+    const d=S.devs.find(x=>x.id===t.dataset.sw),now=t.dataset.on==='true';
+    d.m.switch={switch:{value:now?'off':'on'}};render();
+    cmd(t.dataset.sw,'switch',now?'off':'on');
+  }
+});
+document.addEventListener('change',e=>{
+  if(e.target.dataset.lv)cmd(e.target.dataset.lv,'switchLevel','setLevel',[+e.target.value]);
+});
+$('#rf').onclick=load;
+$('#lo').onclick=async()=>{await api('/logout',{method:'POST'});S.rooms=null;showLogin()};
+
+(async()=>{
+  load();
+  try{
+    const {items}=await api('/api/scenes');
+    $('#scn').innerHTML=items.map(s=>`<button class="btn" data-sc="${s.sceneId}">${esc(s.sceneName)}</button>`).join('')||'<span class="st">Inga scener.</span>';
+    $('#scn').onclick=async e=>{const b=e.target.closest('[data-sc]');if(!b)return;
+      try{await api('/api/scenes/'+b.dataset.sc+'/execute',{method:'POST'});toast('Scen körd');setTimeout(load,1500)}catch{toast('Kunde inte köra scenen')}};
+  }catch{}
+  setInterval(()=>{if(document.activeElement&&document.activeElement.type==='range')return;load()},20000);
+})();
+</script>
+</body>
+</html>
